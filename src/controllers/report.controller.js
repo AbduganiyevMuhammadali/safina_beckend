@@ -146,7 +146,12 @@ class ReportController {
     const { search, category, holat = 'bor', sort = 'nom' } = req.query
     const page  = Math.max(1, Number(req.query.page) || 1)
     const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100))
-    const { kurs } = await kursOqi()
+    const { kurs, ustama, yaxlitlash } = await kursOqi()
+    // Do'kon qoidasi: sotuv narxi = tannarx + ustama% (Sozlamalar → Valyuta).
+    // "Ustama bilan sotilsa" har dona narxini shu qoida bo'yicha hisoblaydi
+    // va xuddi haqiqiy narxlardek yaxlitlaydi.
+    const ustKoef = 1 + ustama / 100
+    const qadam   = yaxlitlash > 1 ? yaxlitlash : 1
 
     // Bir dona tannarxi (so'm), tartib bo'yicha:
     //   1) ochiq partiyalar (sotilmagan qismi) — o'rtacha vaznli;
@@ -171,7 +176,7 @@ class ReportController {
     const USTAMASIZ = `(p.qty > 0 AND ${TANNARX} > 0 AND p.retail_price <= ${TANNARX})`
 
     const q = (sql, replacements = {}) => sequelize.query(sql, {
-      replacements: { kurs, ...replacements }, type: sequelize.QueryTypes.SELECT,
+      replacements: { kurs, ustKoef, qadam, ...replacements }, type: sequelize.QueryTypes.SELECT,
     })
 
     // ── Umumiy holat (filtrga bog'liq emas — butun ombor) ───────
@@ -186,13 +191,20 @@ class ReportController {
           COALESCE(SUM(CASE WHEN qty < 0 THEN 1 ELSE 0 END), 0) manfiy
         FROM \`product\`
         WHERE is_folder = 0 AND active = 1`),
-      // Pul: hammasi bitta qoldiq (qty > 0) ustida
+      // Pul: hammasi bitta qoldiq (qty > 0) ustida.
+      // sotuv_ustama / foyda_ustama — ustama qoidasi bo'yicha; tannarxi
+      // noma'lum tovar o'z narxida olinadi. (SQL ichida izoh yozilmaydi:
+      // apostrof Sequelize'ning :parametr almashtirishini chalg'itadi.)
       q(`
         SELECT
           COALESCE(SUM(t.qty * t.tannarx), 0) tannarx_qiymati,
           COALESCE(SUM(t.qty * t.narx), 0) sotuv_qiymati,
           COALESCE(SUM(CASE WHEN t.tannarx > 0 THEN t.qty * (t.narx - t.tannarx) ELSE 0 END), 0) kutilgan_foyda,
           COALESCE(SUM(CASE WHEN t.tannarx > 0 THEN t.qty * t.narx ELSE 0 END), 0) sotuv_tannarxli,
+          COALESCE(SUM(t.qty * CASE WHEN t.tannarx > 0
+            THEN ROUND(t.tannarx * :ustKoef / :qadam) * :qadam ELSE t.narx END), 0) sotuv_ustama,
+          COALESCE(SUM(CASE WHEN t.tannarx > 0
+            THEN t.qty * (ROUND(t.tannarx * :ustKoef / :qadam) * :qadam - t.tannarx) ELSE 0 END), 0) foyda_ustama,
           COALESCE(SUM(CASE WHEN t.tannarx > 0 AND t.narx <= t.tannarx THEN 1 ELSE 0 END), 0) ustamasiz,
           COALESCE(SUM(CASE WHEN t.tannarx <= 0 THEN 1 ELSE 0 END), 0) tannarxsiz
         FROM (
@@ -335,6 +347,10 @@ class ReportController {
           : null,
         ustamasiz:  Number(pul.ustamasiz)  || 0,
         tannarxsiz: Number(pul.tannarxsiz) || 0,
+        // Do'kon qoidasi bo'yicha: hamma tovar tannarx + ustama% da sotilsa
+        ustama,
+        sotuv_ustama: pul2(pul.sotuv_ustama),
+        foyda_ustama: pul2(pul.foyda_ustama),
         kurs,
       },
       kategoriyalar,
