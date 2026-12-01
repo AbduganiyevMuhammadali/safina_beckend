@@ -4,7 +4,8 @@ const { Op } = require('sequelize');
 const sequelize = require('../db/db-sequelize');
 const BaseController = require('./BaseController');
 const { barcodeVariants } = require('../utils/barcode.utils');
-const { usdNarxQoy } = require('../utils/valyuta.utils');
+const { usdNarxQoy, sotuvUsd, somNarx, yaxlitla } = require('../utils/valyuta.utils');
+const { TANNARX_JOIN, TANNARX, USTAMASIZ } = require('../utils/tannarx.utils');
 const { kursOqi } = require('./valyuta.controller');
 const { qidiruvSozlari, sequelizeShart, likeEsc } = require('../utils/qidiruv.utils');
 
@@ -473,6 +474,63 @@ class ProductController extends BaseController {
       })),
     });
   };
+
+  /**
+   * POST /api/v1/products/ustama  { foiz, ids?: [...], filtr?: 'ustamasiz' }
+   *
+   * Sotuv narxini tannarx + foiz% qilib qo'yadi (Ombor qoldig'i hisobotidan).
+   * Tannarx — hisobotda ko'ringan aynan o'sha (utils/tannarx.utils.js).
+   *   ids              — tanlangan tovarlar
+   *   filtr=ustamasiz  — omborda bor, sotuv narxi tannarxdan baland emas
+   *                      bo'lgan BARCHA tovarlar (sahifadagisi emas)
+   * Dollardagi tovarda sotuv $ ham yangilanadi (kurs o'zgarsa shundan
+   * hisoblanadi), so'm narx esa odatdagidek yaxlitlanadi. Tannarxi noma'lum
+   * tovarlarga tegilmaydi. Tuzilgan shartnoma va qarzlar o'zgarmaydi.
+   */
+  ustamaQoy = async (req, res) => {
+    const foiz = Number(req.body?.foiz);
+    if (!Number.isFinite(foiz) || foiz < 0 || foiz > 500) {
+      throw new HttpException(400, "Ustama 0% dan 500% gacha bo'lishi kerak");
+    }
+    const ids = Array.isArray(req.body?.ids)
+      ? [...new Set(req.body.ids.map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 5000)
+      : [];
+    const hammasi = req.body?.filtr === 'ustamasiz';
+    if (!ids.length && !hammasi) throw new HttpException(400, 'Tovar tanlanmagan');
+
+    const cfg = await kursOqi();
+    const qadam = cfg.yaxlitlash > 1 ? cfg.yaxlitlash : 1;
+
+    let yangilandi = 0, tannarxsiz = 0;
+    const ozgarish = [];
+    await sequelize.transaction(async (t) => {
+      const rows = await sequelize.query(`
+        SELECT p.id, p.name, p.currency, p.retail_price, p.retail_price_usd, ${TANNARX} tannarx
+        FROM \`product\` p ${TANNARX_JOIN}
+        WHERE p.is_folder = 0 AND p.active = 1 AND ${hammasi ? USTAMASIZ : 'p.id IN (:ids)'}`,
+        { replacements: { kurs: cfg.kurs, ids: ids.length ? ids : [0] }, type: sequelize.QueryTypes.SELECT, transaction: t });
+
+      for (const r of rows) {
+        const tannarx = Number(r.tannarx) || 0;
+        if (!(tannarx > 0)) { tannarxsiz++; continue; }
+        const patch = {};
+        if (r.currency === 'USD' && cfg.kurs > 0) {
+          // Tannarx $ da → ustama → so'm narx kursdan (valyuta qoidasi bilan bir xil)
+          patch.retail_price_usd = sotuvUsd(tannarx / cfg.kurs, foiz);
+          patch.retail_price     = somNarx(patch.retail_price_usd, cfg);
+        } else {
+          patch.retail_price = yaxlitla(tannarx * (1 + foiz / 100), qadam);
+        }
+        if (Number(r.retail_price) === patch.retail_price
+          && (patch.retail_price_usd === undefined || Number(r.retail_price_usd) === patch.retail_price_usd)) continue;
+        await ProductModel.update(patch, { where: { id: r.id }, transaction: t });
+        yangilandi++;
+        if (ozgarish.length < 500) ozgarish.push({ id: r.id, nomi: r.name, eski: Number(r.retail_price), yangi: patch.retail_price });
+      }
+    });
+
+    res.json({ foiz, yangilandi, tannarxsiz, ozgarish });
+  }
 
   update = async (req, res) => {
     const product = await ProductModel.findOne({ where: { id: req.params.id } });

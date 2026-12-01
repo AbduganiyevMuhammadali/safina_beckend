@@ -12,6 +12,7 @@ const CashTransactionModel   = require('../models/cash_transaction.model')
 const { dateRange, dayRange: dayRangeUtil } = require('../utils/dateRange.utils')
 const { kursOqi }            = require('./valyuta.controller')
 const { qidiruvSozlari, sqlShart } = require('../utils/qidiruv.utils')
+const { TANNARX_JOIN, TANNARX, USTAMASIZ } = require('../utils/tannarx.utils')
 
 // Kun chegaralari mahalliy vaqtda hisoblanadi — dateRange.utils.js ga qarang
 function dayRange(dateStr) {
@@ -154,27 +155,7 @@ class ReportController {
     const ustKoef = 1 + ustama / 100
     const qadam   = yaxlitlash > 1 ? yaxlitlash : 1
 
-    // Bir dona tannarxi (so'm), tartib bo'yicha:
-    //   1) ochiq partiyalar (sotilmagan qismi) — o'rtacha vaznli;
-    //   2) hammasi sotilgan bo'lsa — eng oxirgi kirim narxi;
-    //   3) kirimi yo'q dollarli tovar — kelish $ × joriy kurs.
-    // Tannarxi 0 partiya (narxi yozilmagan) o'rtachani buzmasin — olinmaydi.
-    const TANNARX_JOIN = `
-      LEFT JOIN (
-        SELECT pi.product_id,
-          SUM(GREATEST(pi.unit_qty - pi.sold_qty, 0) * pi.cost_price)
-            / NULLIF(SUM(GREATEST(pi.unit_qty - pi.sold_qty, 0)), 0) ochiq,
-          CAST(SUBSTRING_INDEX(GROUP_CONCAT(pi.cost_price ORDER BY pu.date DESC, pi.id DESC), ',', 1)
-            AS DECIMAL(15,2)) oxirgi
-        FROM \`purchase_item\` pi
-        JOIN \`purchase\` pu ON pu.id = pi.purchase_id AND pu.status = 'confirmed'
-        WHERE pi.product_id IS NOT NULL AND pi.cost_price > 0
-        GROUP BY pi.product_id
-      ) b ON b.product_id = p.id`
-    const TANNARX = `COALESCE(b.ochiq, b.oxirgi,
-      CASE WHEN p.currency = 'USD' AND p.cost_price_usd > 0 THEN p.cost_price_usd * :kurs END, 0)`
-    // Sotuv narxi tannarxdan baland emas — ustama qo'yilmagan (yoki zarar)
-    const USTAMASIZ = `(p.qty > 0 AND ${TANNARX} > 0 AND p.retail_price <= ${TANNARX})`
+    // Bir dona tannarxi — utils/tannarx.utils.js (ustama qo'yish ham shundan)
 
     const q = (sql, replacements = {}) => sequelize.query(sql, {
       replacements: { kurs, ustKoef, qadam, ...replacements }, type: sequelize.QueryTypes.SELECT,
@@ -247,7 +228,7 @@ class ReportController {
       q(`SELECT COUNT(*) n FROM \`product\` p ${TANNARX_JOIN} WHERE ${where}`, qiymat),
       q(`
         SELECT p.id, p.code, p.name, p.category, p.qty, p.min_qty, p.unit,
-               p.retail_price, p.barcodes, ${TANNARX} tannarx
+               p.retail_price, p.currency, p.barcodes, ${TANNARX} tannarx
         FROM \`product\` p ${TANNARX_JOIN}
         WHERE ${where}
         ORDER BY ${tartib}
@@ -307,6 +288,7 @@ class ReportController {
         min_qty:   Number(p.min_qty) || 0,
         tannarx,
         narx,
+        valyuta:   p.currency === 'USD' ? 'USD' : 'UZS',
         // Ustama: sotuv narxi tannarxdan necha % baland (tannarx noma'lum — null)
         ustama_foiz: tannarx > 0 ? Math.round((narx / tannarx - 1) * 1000) / 10 : null,
         // Ombordagi qiymati — tannarx va sotuv narxida
@@ -352,6 +334,7 @@ class ReportController {
         tannarxsiz: Number(pul.tannarxsiz) || 0,
         // Do'kon qoidasi bo'yicha: hamma tovar tannarx + ustama% da sotilsa
         ustama,
+        yaxlitlash,
         sotuv_ustama: pul2(pul.sotuv_ustama),
         foyda_ustama: pul2(pul.foyda_ustama),
         kurs,

@@ -42,6 +42,9 @@ router.post('/',              auth(), perm('products', 'qoshish'), awaitHF(ctrl.
 // POST /api/v1/products/bulk  (tezkor kiritish — ko'p mahsulot + boshlang'ich qoldiq)
 router.post('/bulk',          auth(), perm('products', 'qoshish'), awaitHF(ctrl.bulkCreate));
 
+// POST /api/v1/products/ustama  (Ombor qoldig'i hisobotidan: sotuv narxi = tannarx + foiz%)
+router.post('/ustama',        auth(), perm('products', 'tahrir'), awaitHF(ctrl.ustamaQoy));
+
 // PUT /api/v1/products/:id   (full update)
 router.put('/:id',            auth(), perm('products', 'tahrir'), awaitHF(ctrl.update));
 
