@@ -38,7 +38,7 @@ async function navbatdagiSana(saleId, transaction) {
 
 /**
  * To'lovni taqsimlaydi. Qaytaradi:
- *   { taqsimlandi, ortiqcha, sotuvlar: [{ sale_id, doc_number, summa, oylar: [{no, summa}] }] }
+ *   { taqsimlandi, ortiqcha, sotuvlar: [{ sale_id, doc_number, nasiya_no, summa, oylar: [{no, summa}] }] }
  */
 async function tolovniTaqsimla({
   clientId, amount, saleId = null, transaction,
@@ -132,7 +132,8 @@ async function tolovniTaqsimla({
   }
 
   const sotuvlar = [...natija.values()].map(n => ({
-    sale_id: n.sale.id, doc_number: n.sale.doc_number, summa: n.summa, oylar: n.oylar,
+    sale_id: n.sale.id, doc_number: n.sale.doc_number, nasiya_no: n.sale.nasiya_no ?? null,
+    summa: n.summa, oylar: n.oylar,
   }))
   return { taqsimlandi: r2(amount - qoldi), ortiqcha: qoldi, sotuvlar }
 }

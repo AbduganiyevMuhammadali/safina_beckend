@@ -73,7 +73,7 @@ async function kreditHisobla(client) {
       else vaqtidaTolov++
     }
     return {
-      id: s.id, docNumber: s.doc_number, date: s.date,
+      id: s.id, docNumber: s.doc_number, nasiyaNo: s.nasiya_no ?? null, date: s.date,
       months: s.installment_months, narx: Number(s.installment_base) || 0,
       tovarlar: (s.items || []).map(i => i.product_name).join(', '),
       jami: h.jami, tolangan: h.tolangan, qolgan: h.qolgan,
@@ -284,18 +284,26 @@ class NasiyaController {
     const where = { installment_months: { [Op.gt]: 0 }, status: { [Op.ne]: 'cancelled' } }
     if (search) {
       const q = String(search).trim()
-      const pas = normPasport(q)
-      const clients = await ClientModel.findAll({
-        attributes: ['id'],
-        where: { [Op.or]: [
-          { name: { [Op.like]: `%${q}%` } },
-          { phone: { [Op.like]: `%${q}%` } },
-          ...(pas && pas.length >= 4 ? [{ passport: { [Op.like]: `%${pas}%` } }, { pinfl: { [Op.like]: `%${pas}%` } }] : []),
-        ] },
-        raw: true, limit: 200,
-      })
+      // Shartnoma raqami: "№9", "#9" yoki qisqa raqam ("9", "12") — faqat
+      // raqam bo'yicha. Aks holda "9" telefon va ismlardagi har bir 9 ga
+      // mos kelib, hamma shartnoma chiqib ketardi.
+      const raqam = q.replace(/^[№#\s]+/, '')
+      const faqatRaqam = /^\d+$/.test(raqam) && (/^[№#]/.test(q) || raqam.length <= 4)
+      let clients = []
+      if (!faqatRaqam) {
+        const pas = normPasport(q)
+        clients = await ClientModel.findAll({
+          attributes: ['id'],
+          where: { [Op.or]: [
+            { name: { [Op.like]: `%${q}%` } },
+            { phone: { [Op.like]: `%${q}%` } },
+            ...(pas && pas.length >= 4 ? [{ passport: { [Op.like]: `%${pas}%` } }, { pinfl: { [Op.like]: `%${pas}%` } }] : []),
+          ] },
+          raw: true, limit: 200,
+        })
+      }
       where[Op.or] = [
-        { doc_number: isNaN(q) ? -1 : Number(q) },
+        { nasiya_no: /^\d+$/.test(raqam) ? Number(raqam) : -1 },
         ...(clients.length ? [{ client_id: { [Op.in]: clients.map(c => c.id) } }] : []),
       ]
     }
@@ -325,6 +333,7 @@ class NasiyaController {
       return {
         id: s.id,
         docNumber: s.doc_number,
+        nasiyaNo: s.nasiya_no ?? null,
         date: s.date,
         client: s.client ? { id: s.client.id, name: s.client.name, phone: s.client.phone } : null,
         tovarlar: (s.items || []).map(i => i.product_name).join(', '),
@@ -386,6 +395,7 @@ class NasiyaController {
     res.json({
       id: sale.id,
       docNumber: sale.doc_number,
+      nasiyaNo: sale.nasiya_no ?? null,
       date: sale.date,
       status: sale.status,
       months: sale.installment_months,

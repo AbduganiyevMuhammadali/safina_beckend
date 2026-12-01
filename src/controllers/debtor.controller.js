@@ -215,6 +215,7 @@ class DebtorController {
       qarzlar: sales.map(s => ({
         id: s.id,
         docNumber: s.doc_number,
+        nasiyaNo: s.nasiya_no ?? null,
         date: s.date,
         total: Number(s.total_sum) || 0,
         debt: +((Number(s.debt_sum) || 0) - (Number(s.debt_paid) || 0)).toFixed(2),

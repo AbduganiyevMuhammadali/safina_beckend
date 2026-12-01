@@ -6,6 +6,9 @@ class SaleModel extends Model {}
 SaleModel.init({
   id:           { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
   doc_number:   { type: DataTypes.INTEGER },
+  // Nasiya shartnomasining o'z raqami (chek raqamidan alohida: 1, 2, 3…).
+  // Faqat nasiya sotuvlarida; boshqa sotuvlarda NULL.
+  nasiya_no:    { type: DataTypes.INTEGER, allowNull: true },
   date:         { type: DataTypes.DATE },
   warehouse:    { type: DataTypes.STRING(100), defaultValue: 'Asosiy ombor' },
   client_id:    { type: DataTypes.INTEGER,     allowNull: true },

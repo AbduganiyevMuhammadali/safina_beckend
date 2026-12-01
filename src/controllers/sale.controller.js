@@ -209,6 +209,8 @@ class SaleController {
   complete = async (req, res) => {
     const { items = [], ...header } = req.body
     if (!items.length) throw new HttpException(400, 'Savat bo\'sh')
+    // Shartnoma raqamini faqat server beradi
+    delete header.nasiya_no
 
     if (!header.date) header.date = new Date()
     if (!header.doc_number) {
@@ -379,7 +381,20 @@ class SaleController {
       }
     }
 
-    const sale = await SaleModel.create(header)
+    // Nasiya shartnomasi o'z raqamini oladi (chek raqamidan alohida).
+    // Bir vaqtda ikki kassada nasiya rasmiylashtirilsa, takrorlanmas
+    // indeks ikkinchisini to'xtatadi — keyingi raqam bilan qayta urinamiz.
+    let sale
+    for (let urinish = 0; ; urinish++) {
+      if (nasiyaGrafik) header.nasiya_no = (Number(await SaleModel.max('nasiya_no')) || 0) + 1
+      try {
+        sale = await SaleModel.create(header)
+        break
+      } catch (e) {
+        if (nasiyaGrafik && urinish < 4 && e?.name === 'SequelizeUniqueConstraintError') continue
+        throw e
+      }
+    }
 
     // Process items: FIFO deduction + SaleItem creation
     // fifoMap stores deductions per SaleItem id for ProductRegister
@@ -508,7 +523,7 @@ class SaleController {
         reference_type: debtSum > 0 ? 'sale_prepay' : 'sale',
         client_id:      header.client_id ?? null,
         description:    nasiyaGrafik
-          ? `Sotuv #${header.doc_number} — nasiya, oldindan to'lov`
+          ? `Nasiya shartnoma №${sale.nasiya_no} — oldindan to'lov`
           : `Sotuv #${header.doc_number}`,
         cashier_id:     header.cashier_id,
         exchange_rate:  rate,
@@ -898,7 +913,9 @@ class SaleController {
         reference_id:   shartnoma ? shartnoma.id : null,
         reference_type: shartnoma ? 'sale' : null,
         description:    description
-          || (shartnoma ? `${client.name} — nasiya #${shartnoma.doc_number} to'lovi` : `${client.name} — qarz to'lovi`),
+          || (shartnoma
+            ? `${client.name} — ${shartnoma.nasiya_no ? `nasiya №${shartnoma.nasiya_no}` : `qarz #${shartnoma.doc_number}`} to'lovi`
+            : `${client.name} — qarz to'lovi`),
         cashier_id:     cashierId,
         exchange_rate:  rate,
         amount_usd:     rate > 0 ? +(paidAmount / rate).toFixed(4) : 0,
@@ -921,7 +938,7 @@ class SaleController {
       const sotuvlar  = taqsimot.sotuvlar || []
       const nasiyalar = sotuvlar.filter(x => x.oylar?.length)
       const qismlar = [
-        ...nasiyalar.map(n => `nasiya #${n.doc_number} (${n.oylar.map(o => o.no).join(', ')}-oy)`),
+        ...nasiyalar.map(n => `nasiya №${n.nasiya_no ?? n.doc_number} (${n.oylar.map(o => o.no).join(', ')}-oy)`),
         ...sotuvlar.filter(x => !x.oylar?.length).map(o => `qarz #${o.doc_number}`),
       ]
       if (taqsimot.ortiqcha > 0.005) qismlar.push(`avans ${Math.round(taqsimot.ortiqcha).toLocaleString('ru-RU')}`)

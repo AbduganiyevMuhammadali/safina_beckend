@@ -48,6 +48,8 @@ module.exports = async function(){
         ['sale',             'installment_percent','DECIMAL(7,3) NULL DEFAULT NULL'],
         ['sale',             'installment_markup', 'DECIMAL(18,2) NOT NULL DEFAULT 0'],
         ['sale',             'installment_base',   'DECIMAL(18,2) NOT NULL DEFAULT 0'],
+        // Nasiya shartnomasi raqami — chek raqamidan alohida ketma-ketlik
+        ['sale',             'nasiya_no',          'INT NULL DEFAULT NULL'],
         ['sale_item',        'base_price',         'DECIMAL(15,2) NULL DEFAULT NULL'],
         // Mijoz pasporti va JSHSHIR — nasiya shartnomasi va kredit tarixi
         ['client',           'passport',           'VARCHAR(20) NULL DEFAULT NULL'],
@@ -225,6 +227,12 @@ module.exports = async function(){
         } catch { /* already exists */ }
     }
 
+    // Shartnoma raqami takrorlanmasin (NULL — nasiyasiz sotuvlar — cheklanmaydi)
+    try {
+        await db.query('ALTER TABLE `sale` ADD UNIQUE INDEX `uq_sale_nasiya_no` (`nasiya_no`)');
+        console.log('sale.uq_sale_nasiya_no indeksi qoshildi');
+    } catch { /* already exists */ }
+
     // Bitta pasport / JSHSHIR faqat bitta mijozda bo'lishi mumkin — aks
     // holda kredit tarixi ikki kishi orasida bo'linib, noto'g'ri chiqadi.
     // NULL lar cheklanmaydi (pasporti kiritilmagan mijozlar ko'p bo'ladi).
@@ -287,6 +295,28 @@ module.exports = async function(){
     // Bir martalik tuzatishlar. Bajarilgani `app_setting` da belgilanadi —
     // aks holda har server ishga tushganda takrorlanib, foydalanuvchi qo'lda
     // o'zgartirgan holatni bekor qilib yuborardi.
+    // Nasiya shartnomalari ilgari chek raqami bilan yurardi. Endi o'z
+    // raqami bor: amaldagi (bekor qilinmagan) shartnomalar sanasi bo'yicha
+    // 1, 2, 3… bo'lib raqamlanadi. Kassadagi oldindan to'lov yozuvlari ham
+    // yangi raqamga o'tadi.
+    await runOnce(db, 'nasiya_no_v1', async () => {
+        const [[{ m }]] = await db.query('SELECT COALESCE(MAX(`nasiya_no`), 0) m FROM `sale`');
+        const [rows] = await db.query(`
+          SELECT id FROM \`sale\`
+           WHERE installment_months > 0 AND status <> 'cancelled' AND nasiya_no IS NULL
+           ORDER BY \`date\`, id`);
+        let n = Number(m) || 0;
+        for (const r of rows) {
+            n++;
+            await db.query('UPDATE `sale` SET `nasiya_no` = ? WHERE id = ?', { replacements: [n, r.id] });
+            await db.query(`
+              UPDATE cash_transaction SET description = ?
+               WHERE reference_type = 'sale_prepay' AND reference_id = ?`,
+              { replacements: [`Nasiya shartnoma №${n} — oldindan to'lov`, r.id] });
+        }
+        console.log(`nasiya_no: ${rows.length} ta shartnoma raqamlandi`);
+    });
+
     await runOnce(db, 'backfill_labels_printed_v1', async () => {
         // Bu funksiya qo'shilgunga qadar yaratilgan tezkor kiritish
         // hujjatlariga yorliq allaqachon chop etilgan deb hisoblaymiz —
