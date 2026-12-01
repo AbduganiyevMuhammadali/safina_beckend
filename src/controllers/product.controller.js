@@ -6,6 +6,10 @@ const BaseController = require('./BaseController');
 const { barcodeVariants } = require('../utils/barcode.utils');
 const { usdNarxQoy } = require('../utils/valyuta.utils');
 const { kursOqi } = require('./valyuta.controller');
+const { qidiruvSozlari, sequelizeShart, likeEsc } = require('../utils/qidiruv.utils');
+
+// Tovar qidiruvida tekshiriladigan maydonlar
+const QIDIRUV_MAYDONLARI = ['name', 'general_name', 'brand', 'model', 'code', 'extra_name1'];
 
 const ALLOWED_FIELDS = [
   'code', 'name', 'general_name', 'unit', 'brand', 'model', 'country',
@@ -56,26 +60,16 @@ class ProductController extends BaseController {
 
     const where = {};
 
-    if (search) {
-      const q = String(search).trim();
-      // Prefiks qidiruv (`q%`) indeksdan foydalanadi — `%q%` esa yo'q va
-      // har harfda butun jadvalni skanerlaydi. Nom bo'yicha shuning uchun
-      // prefiksdan boshlaymiz; kod va shtrix-kod baribir aniq/prefiks
-      // qidiriladi, bu skaner uchun ham to'g'ri xulq.
-      //
-      // So'z o'rtasidan qidirish kerak bo'lgan holat uchun (masalan
-      // "adidas krossovka" dagi "krossovka") nom bo'yicha `%q%` ham
-      // qoldirilgan, lekin u faqat prefiks hech narsa topmaganda emas —
-      // OR sifatida ishlaydi va indeks qisman yordam beradi.
+    const q = String(search || '').trim();
+    if (q) {
+      // So'zlarga bo'lib qidiramiz: "samsung", "samsung televizor",
+      // "sung 32", "самсунг" — hammasi "Televizor Samsung 32"" ni topadi.
+      // Har so'z nom, brend, model, kod yoki muqobil nomning (yetkazuvchi
+      // yuk xatidagi "7146 · IMMER BLACK-T7 7 кг") istalgan joyidan.
+      // Do'kondagi bir necha yuz–ming tovarda `%so'z%` sezilmaydi.
+      const sozlar = qidiruvSozlari(q);
       where[Op.or] = [
-        { name:         { [Op.like]: `${q}%` } },
-        { name:         { [Op.like]: `% ${q}%` } },  // so'z boshidan
-        { general_name: { [Op.like]: `${q}%` } },
-        { code:         { [Op.like]: `${q}%` } },
-        { brand:        { [Op.like]: `${q}%` } },
-        // Muqobil nom — yetkazib beruvchi yuk xatidagi nom va kod
-        // (masalan "7146 · IMMER BLACK-T7 7 кг"), so'z o'rtasidan ham
-        { extra_name1:  { [Op.like]: `%${q}%` } },
+        sequelizeShart(sozlar, QIDIRUV_MAYDONLARI, Op),
         // Shtrix-kod: skaner boshidagi nolni tushirib yuborgan bo'lishi
         // mumkin, shuning uchun barcha shakllar bo'yicha qidiramiz
         ...barcodeVariants(q).map(v => ({ barcodes: { [Op.like]: `%"${v}%` } })),
@@ -105,9 +99,19 @@ class ProductController extends BaseController {
     // frontend uni birinchi javobdan eslab qoladi.
     const wantCount = offset === 0;
 
+    // Qidiruvda nomi shu so'z bilan boshlanadigan tovarlar tepada,
+    // keyin nomida shu so'z bilan boshlanuvchi so'z bor, keyin qolganlari
+    const order = [['name', 'ASC']];
+    if (q) {
+      const e = likeEsc(q.toLowerCase());
+      order.unshift([sequelize.literal(
+        `CASE WHEN \`ProductModel\`.\`name\` LIKE ${sequelize.escape(`${e}%`)} THEN 0
+              WHEN \`ProductModel\`.\`name\` LIKE ${sequelize.escape(`% ${e}%`)} THEN 1 ELSE 2 END`), 'ASC']);
+    }
+
     const rows = await ProductModel.findAll({
       where,
-      order: [['name', 'ASC']],
+      order,
       limit,
       offset,
     });

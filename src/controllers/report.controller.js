@@ -11,6 +11,7 @@ const PurchaseModel          = require('../models/purchase.model')
 const CashTransactionModel   = require('../models/cash_transaction.model')
 const { dateRange, dayRange: dayRangeUtil } = require('../utils/dateRange.utils')
 const { kursOqi }            = require('./valyuta.controller')
+const { qidiruvSozlari, sqlShart } = require('../utils/qidiruv.utils')
 
 // Kun chegaralari mahalliy vaqtda hisoblanadi — dateRange.utils.js ga qarang
 function dayRange(dateStr) {
@@ -228,10 +229,12 @@ class ReportController {
       shart.push('p.category = :category')
       qiymat.category = String(category)
     }
+    // So'zlarga bo'lib, istalgan tartibda (tovar qidiruvi bilan bir xil)
     const s = String(search || '').trim()
     if (s) {
-      shart.push('(p.name LIKE :s OR p.code LIKE :s OR p.barcodes LIKE :s)')
-      qiymat.s = `%${s}%`
+      const { sql, replacements } = sqlShart(qidiruvSozlari(s),
+        ['p.name', 'p.general_name', 'p.brand', 'p.model', 'p.code', 'p.extra_name1', 'p.barcodes'])
+      if (sql) { shart.push(sql); Object.assign(qiymat, replacements) }
     }
 
     const tartib = sort === 'qoldiq' ? 'p.qty DESC, p.name ASC'
