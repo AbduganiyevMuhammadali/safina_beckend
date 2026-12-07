@@ -34,6 +34,10 @@ SaleModel.init({
   // Naqd narx (chegirmadan keyin, ustamasiz) — shartnomada ko'rsatiladi
   installment_base:    { type: DataTypes.DECIMAL(18, 2), defaultValue: 0 },
   cashier_id:   { type: DataTypes.INTEGER, allowNull: true },
+  // Qo'lda kiritilgan qarz (daftardagi eski qarz va h.k.) — sotuv emas:
+  // tovar yo'q, kassa va tushum hisobotlariga kirmaydi. Faqat qarz
+  // sifatida yuradi (Qarzdorlar, muddat, to'lov taqsimoti).
+  qolda_qarz:   { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   status:       { type: DataTypes.ENUM('draft', 'completed', 'cancelled'), defaultValue: 'completed' },
   comment:      { type: DataTypes.TEXT, allowNull: true },
 }, {

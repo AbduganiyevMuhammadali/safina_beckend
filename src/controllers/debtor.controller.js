@@ -223,6 +223,9 @@ class DebtorController {
         muddat: muddatToifasi(s.due_date, bugun),
         // Nasiya bo'lsa — grafik Nasiya bo'limida, muddat oylar bo'yicha yuradi
         nasiyaOy: Number(s.installment_months) || 0,
+        // Qo'lda kiritilgan qarz (sotuv emas) va uning izohi
+        qoldaQarz: !!s.qolda_qarz,
+        izoh: s.comment || '',
       })),
       tolovlar: (payments || []).map(p => ({
         id: p.id, date: p.date,

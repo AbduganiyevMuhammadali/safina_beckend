@@ -50,6 +50,8 @@ module.exports = async function(){
         ['sale',             'installment_base',   'DECIMAL(18,2) NOT NULL DEFAULT 0'],
         // Nasiya shartnomasi raqami — chek raqamidan alohida ketma-ketlik
         ['sale',             'nasiya_no',          'INT NULL DEFAULT NULL'],
+        // Mijozga qo'lda kiritilgan qarz (sotuv emas) — sale.model'ga qarang
+        ['sale',             'qolda_qarz',         'TINYINT(1) NOT NULL DEFAULT 0'],
         ['sale_item',        'base_price',         'DECIMAL(15,2) NULL DEFAULT NULL'],
         // Mijoz pasporti va JSHSHIR — nasiya shartnomasi va kredit tarixi
         ['client',           'passport',           'VARCHAR(20) NULL DEFAULT NULL'],

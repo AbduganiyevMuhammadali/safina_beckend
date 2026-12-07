@@ -14,7 +14,7 @@ const { dateRange }         = require('../utils/dateRange.utils')
 const { barcodeVariants }   = require('../utils/barcode.utils')
 const SaleInstallmentModel  = require('../models/sale_installment.model')
 const { hisobla, grafikTuz, oyQosh, bugunKey } = require('../utils/nasiya.utils')
-const { tolovniTaqsimla, grafikniKamaytir, navbatdagiSana, qolgan } = require('../utils/qarzTaqsim.utils')
+const { tolovniTaqsimla, grafikniKamaytir, navbatdagiSana, qolgan, qarzNomi } = require('../utils/qarzTaqsim.utils')
 const { configOqi }         = require('./nasiya.controller')
 
 // Nasiya ustamasini savat satrlariga summasiga mutanosib taqsimlaydi.
@@ -48,6 +48,8 @@ class SaleController {
     const { search, status, client_id, date_from, date_to, page = 1, limit = 50 } = req.query
     const where = {}
     if (status    && status !== 'all') where.status    = status
+    // Qo'lda kiritilgan qarz sotuv emas — sotuvlar tarixida ko'rinmaydi
+    where.qolda_qarz = false
     if (client_id && client_id !== 'all') where.client_id = client_id
     // Kun chegarasi mahalliy vaqtda — ilgari `new Date('2026-08-06')`
     // UTC yarim tuni deb o'qilib, filtr soat 05:00 dan boshlanardi va
@@ -914,7 +916,7 @@ class SaleController {
         reference_type: shartnoma ? 'sale' : null,
         description:    description
           || (shartnoma
-            ? `${client.name} — ${shartnoma.nasiya_no ? `nasiya №${shartnoma.nasiya_no}` : `qarz #${shartnoma.doc_number}`} to'lovi`
+            ? `${client.name} — ${qarzNomi(shartnoma)} to'lovi`
             : `${client.name} — qarz to'lovi`),
         cashier_id:     cashierId,
         exchange_rate:  rate,
@@ -939,7 +941,7 @@ class SaleController {
       const nasiyalar = sotuvlar.filter(x => x.oylar?.length)
       const qismlar = [
         ...nasiyalar.map(n => `nasiya №${n.nasiya_no ?? n.doc_number} (${n.oylar.map(o => o.no).join(', ')}-oy)`),
-        ...sotuvlar.filter(x => !x.oylar?.length).map(o => `qarz #${o.doc_number}`),
+        ...sotuvlar.filter(x => !x.oylar?.length).map(qarzNomi),
       ]
       if (taqsimot.ortiqcha > 0.005) qismlar.push(`avans ${Math.round(taqsimot.ortiqcha).toLocaleString('ru-RU')}`)
       const avto = `${client.name} — ${qismlar.join(', ') || "qarz to'lovi"}`

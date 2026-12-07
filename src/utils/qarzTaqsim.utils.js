@@ -21,6 +21,20 @@ const SalePaymentModel     = require('../models/sale_payment.model')
 const r2 = v => Math.round((Number(v) || 0) * 100) / 100
 const TIYIN = 0.005
 
+// Kassa izohi uchun qarz nomi: "nasiya №3", "eski qarz 15.10.2026", "qarz #120"
+function qarzNomi(s) {
+  if (s.nasiya_no) return `nasiya №${s.nasiya_no}`
+  if (s.qolda_qarz) {
+    // Do'kon vaqti (UTC+5) bo'yicha kun — server vaqt zonasiga bog'liq bo'lmasin
+    const d = s.date ? new Date(new Date(s.date).getTime() + 5 * 3600_000) : null
+    const sana = d && !Number.isNaN(d.getTime())
+      ? `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${d.getUTCFullYear()}`
+      : ''
+    return sana ? `eski qarz ${sana}` : 'eski qarz'
+  }
+  return `qarz #${s.doc_number ?? s.sale_id ?? s.id}`
+}
+
 // Sotuvdagi qolgan qarz
 function qolgan(sale) {
   return r2((Number(sale.debt_sum) || 0) - (Number(sale.debt_paid) || 0))
@@ -133,6 +147,7 @@ async function tolovniTaqsimla({
 
   const sotuvlar = [...natija.values()].map(n => ({
     sale_id: n.sale.id, doc_number: n.sale.doc_number, nasiya_no: n.sale.nasiya_no ?? null,
+    qolda_qarz: !!n.sale.qolda_qarz, date: n.sale.date,
     summa: n.summa, oylar: n.oylar,
   }))
   return { taqsimlandi: r2(amount - qoldi), ortiqcha: qoldi, sotuvlar }
@@ -158,4 +173,4 @@ async function grafikniKamaytir(saleId, summa, transaction) {
   }
 }
 
-module.exports = { tolovniTaqsimla, grafikniKamaytir, navbatdagiSana, qolgan }
+module.exports = { tolovniTaqsimla, grafikniKamaytir, navbatdagiSana, qolgan, qarzNomi }

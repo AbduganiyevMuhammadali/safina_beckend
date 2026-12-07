@@ -101,7 +101,7 @@ class ReportController {
     const { date } = req.query
 
     const sales = await SaleModel.findAll({
-      where:   { status: 'completed', date: dayRange(date) },
+      where:   { status: 'completed', date: dayRange(date), qolda_qarz: false },
       order:   [['date', 'DESC']],
       include: [
         { model: ClientModel,   as: 'client',  attributes: ['id', 'name'], required: false },

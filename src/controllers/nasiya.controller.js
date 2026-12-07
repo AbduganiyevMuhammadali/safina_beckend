@@ -102,8 +102,9 @@ async function kreditHisobla(client) {
   const qolgan    = r2(faol.reduce((a, x) => a + x.qolgan, 0) + oddiyQarz)
 
   const jami = {
-    xaridlar: sales.length,
-    birinchiXarid: sales.length ? sales[sales.length - 1].date : null,
+    // Qo'lda kiritilgan qarz xarid emas — sanalmaydi (qarz sifatida yuqorida hisoblangan)
+    xaridlar: sales.filter(s => !s.qolda_qarz).length,
+    birinchiXarid: (sales.filter(s => !s.qolda_qarz).pop() || {}).date ?? null,
     shartnomalar: shartnomalar.length,
     faol: faol.length,
     yopilgan: yopilgan.length,
