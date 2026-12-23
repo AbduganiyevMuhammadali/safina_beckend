@@ -31,6 +31,9 @@ router.get('/low-stock-count', auth(), awaitHF(ctrl.getLowStockCount));
 // Sahifa ko'rsatkichlari — butun ro'yxatni yuklamasdan bazada hisoblanadi
 router.get('/stats',           auth(), awaitHF(ctrl.getStats));
 router.get('/by-barcode/:code',auth(), awaitHF(ctrl.getByBarcode));
+// Nasiya narxlari bo'limi: oxirgi kirim sanalari va kartochka chop etilgani
+router.get('/nasiya-holat',    auth(), awaitHF(ctrl.nasiyaHolat));
+router.post('/nasiya-chop',    auth(), awaitHF(ctrl.nasiyaChop));
 router.get('/:id',             auth(), awaitHF(ctrl.getById));
 
 // POST /api/v1/products/upload  (photo upload)

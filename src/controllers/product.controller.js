@@ -487,6 +487,73 @@ class ProductController extends BaseController {
    * hisoblanadi), so'm narx esa odatdagidek yaxlitlanadi. Tannarxi noma'lum
    * tovarlarga tegilmaydi. Tuzilgan shartnoma va qarzlar o'zgarmaydi.
    */
+  /**
+   * GET /api/v1/products/nasiya-holat — har tovar omborga oxirgi marta
+   * qachon kirgani (tasdiqlangan kirim sanasi). Nasiya narxlari bo'limida
+   * yangi kelgan tovarlar tepada turishi uchun.
+   */
+  nasiyaHolat = async (req, res) => {
+    const [rows] = await sequelize.query(
+      `SELECT pi.product_id id, MAX(p.date) kirim
+         FROM purchase_item pi JOIN purchase p ON p.id = pi.purchase_id
+        WHERE p.status = 'confirmed' AND pi.product_id IS NOT NULL
+        GROUP BY pi.product_id`
+    );
+    const kirim = {};
+    for (const r of rows) kirim[r.id] = r.kirim;
+    res.json({ kirim });
+  }
+
+  /**
+   * POST /api/v1/products/nasiya-chop — nasiya narx kartochkasi chop
+   * etilganini belgilash (yoki "bekor qilish"da oldingi holatini tiklash).
+   * Body: { items: [{ id, narx, imzo, at }] }
+   *   at = 'now'  — hozir chop etildi
+   *   at = null   — chop etilmagan
+   *   at = sana   — oldingi qiymat (bekor qilishda)
+   * `updatedAt` o'zgarmaydi — bu tovarning o'zgarishi emas.
+   */
+  nasiyaChop = async (req, res) => {
+    const items = Array.isArray(req.body.items) ? req.body.items : [];
+    if (!items.length) throw new HttpException(400, "Tovarlar berilmagan");
+    if (items.length > 5000) throw new HttpException(400, "Juda ko'p tovar");
+
+    const hozir = new Date();
+    const toza = [];
+    for (const x of items) {
+      const id = Number(x?.id);
+      if (!Number.isInteger(id) || id <= 0) continue;
+      let at = null;
+      if (x.at === 'now') at = hozir;
+      else if (x.at) {
+        const d = new Date(x.at);
+        if (Number.isNaN(d.getTime())) throw new HttpException(400, "Sana noto'g'ri");
+        at = d;
+      }
+      const narx = at && Number(x.narx) > 0 ? Math.round(Number(x.narx) * 100) / 100 : null;
+      const imzo = at && x.imzo ? String(x.imzo).slice(0, 40) : null;
+      toza.push({ id, at, narx, imzo });
+    }
+    if (!toza.length) throw new HttpException(400, "Tovarlar berilmagan");
+
+    // Bitta UPDATE ... CASE bilan (500 tadan) — har tovarga alohida so'rov emas
+    const e = v => (v === null ? 'NULL' : sequelize.escape(v));
+    await sequelize.transaction(async (t) => {
+      for (let i = 0; i < toza.length; i += 500) {
+        const bolak = toza.slice(i, i + 500);
+        const ids = bolak.map(x => x.id).join(',');
+        const kase = f => `CASE id ${bolak.map(x => `WHEN ${x.id} THEN ${e(x[f])}`).join(' ')} END`;
+        await sequelize.query(
+          `UPDATE product SET nasiya_chop_at = ${kase('at')},
+                  nasiya_chop_narx = ${kase('narx')}, nasiya_chop_imzo = ${kase('imzo')}
+            WHERE id IN (${ids})`,
+          { transaction: t }
+        );
+      }
+    });
+    res.json({ yangilandi: toza.length, at: hozir });
+  }
+
   ustamaQoy = async (req, res) => {
     const foiz = Number(req.body?.foiz);
     if (!Number.isFinite(foiz) || foiz < 0 || foiz > 500) {

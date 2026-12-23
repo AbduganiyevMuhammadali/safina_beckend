@@ -45,6 +45,10 @@ ProductModel.init({
   qty:     { type: DataTypes.DECIMAL(15, 3), allowNull: false, defaultValue: 0 },
   min_qty: { type: DataTypes.DECIMAL(15, 3), allowNull: true,  defaultValue: 0 },
   is_folder: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  // Nasiya narx kartochkasi chop etilgani (Kassa → Nasiya narxlari)
+  nasiya_chop_at:   { type: DataTypes.DATE,          allowNull: true },
+  nasiya_chop_narx: { type: DataTypes.DECIMAL(15, 2), allowNull: true },
+  nasiya_chop_imzo: { type: DataTypes.STRING(40),     allowNull: true },
   active:    { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true  },
 }, {
   sequelize,

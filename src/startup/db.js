@@ -58,6 +58,12 @@ module.exports = async function(){
         ['client',           'pinfl',              'VARCHAR(14) NULL DEFAULT NULL'],
         // Dollardagi tovar: kelish narxi ($). Sotuv narxi $ — retail_price_usd
         ['product',          'cost_price_usd',     'DECIMAL(15,4) NOT NULL DEFAULT 0'],
+        // Nasiya narx kartochkasi qachon chop etilgan va qaysi narx bilan.
+        // `imzo` — kartadagi oylik to'lovlar izi: narx yoki nasiya foizi
+        // o'zgarsa mos kelmay qoladi va tovar "chop etilmagan"ga qaytadi
+        ['product',          'nasiya_chop_at',     'DATETIME NULL DEFAULT NULL'],
+        ['product',          'nasiya_chop_narx',   'DECIMAL(15,2) NULL DEFAULT NULL'],
+        ['product',          'nasiya_chop_imzo',   'VARCHAR(40) NULL DEFAULT NULL'],
         // Yetkazuvchi: hisob valyutasi va dollardagi balans
         ['supplier',         'currency',           "VARCHAR(10) NOT NULL DEFAULT 'UZS'"],
         ['supplier',         'balance_usd',        'DECIMAL(18,4) NOT NULL DEFAULT 0'],
